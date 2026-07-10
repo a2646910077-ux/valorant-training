@@ -1,0 +1,45 @@
+﻿@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-valorant-dark text-valorant-accent font-sans;
+  }
+}
+
+@layer components {
+  .btn-primary {
+    @apply bg-valorant-red hover:bg-opacity-80 text-white font-bold py-3 px-8 rounded-lg transition-all duration-300 transform hover:scale-105;
+  }
+  
+  .btn-secondary {
+    @apply bg-valorant-light hover:bg-opacity-80 text-valorant-accent font-bold py-3 px-8 rounded-lg transition-all duration-300 border border-valorant-red;
+  }
+  
+  .input-field {
+    @apply bg-valorant-light border border-gray-600 rounded-lg px-4 py-3 text-white placeholder-gray-400 focus:outline-none focus:border-valorant-red transition-colors;
+  }
+  
+  .card {
+    @apply bg-valorant-light/50 backdrop-blur-md rounded-xl p-6 border border-gray-700;
+  }
+}
+
+.crosshair {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 100;
+}
+
+.hit-effect {
+  animation: hitPulse 0.3s ease-out;
+}
+
+@keyframes hitPulse {
+  0% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+  100% { transform: translate(-50%, -50%) scale(2); opacity: 0; }
+}
