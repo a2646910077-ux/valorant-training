@@ -1,6 +1,5 @@
 import { useRef, useState, useEffect, useCallback, useMemo } from 'react';
-import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { PointerLockControls } from '@react-three/drei';
+import { Canvas, useThree, useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { SageTarget } from './SageTarget';
 import { Weapon } from './Weapon';
@@ -8,6 +7,7 @@ import { Crosshair } from './Crosshair';
 import { TrainingRange } from './TrainingRange';
 import { FPSCounter } from './FPSCounter';
 import { KillFeed } from './KillFeed';
+import { CameraController } from './CameraController';
 
 const ROOM_SIZE = 20;
 
@@ -15,54 +15,65 @@ const GAME_CONFIG = {
   fixed: { targetCount: 10, timeLimit: null },
   timed: { targetCount: null, timeLimit: 30 },
   moving: { targetCount: 10, timeLimit: null },
+  'endless-fixed': { targetCount: null, timeLimit: null },
+  'endless-moving': { targetCount: null, timeLimit: null },
 };
 
-const CameraController = () => {
-  const { camera } = useThree();
-  const controlsRef = useRef();
-
-  return (
-    <PointerLockControls ref={controlsRef} args={[camera]} />
-  );
-};
-
-const SceneContent = ({ targets, onHit, gameMode }) => {
+const SceneContent = ({ targets, onHit, onMiss, gameMode, onTimeUpdate }) => {
   const { gl, camera } = useThree();
   const raycaster = useRef(new THREE.Raycaster());
-  const mouse = useRef(new THREE.Vector2());
-  const targetRefs = useRef({});
+  const mouse = useRef(new THREE.Vector2(0, 0));
+  const hitQueue = useRef([]);
+  const targetRefs = useRef(new Map());
+  const lastTimeUpdate = useRef(0);
 
   useEffect(() => {
-    const handleClick = (e) => {
+    const handleClick = () => {
       if (document.pointerLockElement !== gl.domElement) return;
-      
-      const rect = gl.domElement.getBoundingClientRect();
-      mouse.current.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-      mouse.current.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-      
-      raycaster.current.setFromCamera(mouse.current, camera);
-      
-      const meshes = Object.values(targetRefs.current).filter(ref => ref !== null && ref !== undefined);
-      
-      const intersects = raycaster.current.intersectObjects(meshes, true);
-      
-      if (intersects.length > 0) {
-        let targetObj = intersects[0].object;
-        while (targetObj && !targetObj.userData.targetId) {
-          targetObj = targetObj.parent;
-        }
-        if (targetObj && targetObj.userData.targetId) {
-          const targetId = parseInt(targetObj.userData.targetId);
-          if (!isNaN(targetId)) {
-            onHit(targetId);
-          }
-        }
-      }
+      hitQueue.current.push({ type: 'click' });
     };
 
     gl.domElement.addEventListener('click', handleClick);
     return () => gl.domElement.removeEventListener('click', handleClick);
-  }, [targets, onHit, camera, gl]);
+  }, [gl]);
+
+  useFrame((state) => {
+    while (hitQueue.current.length > 0) {
+      const event = hitQueue.current.shift();
+      if (event.type === 'click') {
+        raycaster.current.setFromCamera(mouse.current, camera);
+        const targetObjects = Array.from(targetRefs.current.values());
+        let hit = false;
+        if (targetObjects.length > 0) {
+          const intersects = raycaster.current.intersectObjects(targetObjects, false);
+          if (intersects.length > 0) {
+            const targetObj = intersects[0].object;
+            if (targetObj && targetObj.userData.targetId) {
+              const targetId = parseInt(targetObj.userData.targetId);
+              if (!isNaN(targetId)) {
+                onHit(targetId);
+                hit = true;
+              }
+            }
+          }
+        }
+        if (!hit && onMiss) {
+          onMiss();
+        }
+      }
+    }
+
+    const now = state.clock.elapsedTime;
+    if (now - lastTimeUpdate.current >= 0.1) {
+      onTimeUpdate();
+      lastTimeUpdate.current = now;
+    }
+  });
+
+  const registerTarget = useCallback((targetId, obj) => {
+    targetRefs.current.set(targetId, obj);
+    return () => targetRefs.current.delete(targetId);
+  }, []);
 
   return (
     <group>
@@ -74,10 +85,9 @@ const SceneContent = ({ targets, onHit, gameMode }) => {
         <SageTarget
           key={target.id}
           position={target.position}
-          onHit={() => onHit(target.id)}
-          isMoving={gameMode === 'moving'}
           targetId={target.id}
-          targetRefs={targetRefs}
+          isMoving={gameMode === 'moving' || gameMode === 'endless-moving'}
+          onMount={registerTarget}
         />
       ))}
     </group>
@@ -109,35 +119,26 @@ const getRandomPosition = (lastPosition = null) => {
   return [x, y, z];
 };
 
-export const GameScene = ({ onHit, onMiss, gameMode, onGameEnd, setTime }) => {
+export const GameScene = ({ onHit, onMiss, gameMode, onGameEnd, setTime, onExit }) => {
   const [hit, setHit] = useState(false);
   const [killFeedTrigger, setKillFeedTrigger] = useState(0);
   const [targets, setTargets] = useState([]);
-  const [targetIdCounter, setTargetIdCounter] = useState(0);
   const [timeRemaining, setTimeRemaining] = useState(GAME_CONFIG[gameMode]?.timeLimit || 0);
   const [targetsHitCount, setTargetsHitCount] = useState(0);
   const [lastPosition, setLastPosition] = useState(null);
   const gameStartTime = useRef(Date.now());
+  const hitAnimationRef = useRef(false);
   
   const config = useMemo(() => GAME_CONFIG[gameMode] || GAME_CONFIG.fixed, [gameMode]);
 
   useEffect(() => {
     gameStartTime.current = Date.now();
-    const timer = setInterval(() => {
-      const elapsed = (Date.now() - gameStartTime.current) / 1000;
-      setTime(elapsed);
-    }, 50);
-    return () => clearInterval(timer);
-  }, [setTime]);
+  }, []);
 
   useEffect(() => {
-    const spawnTarget = () => {
-      const randomPos = getRandomPosition();
-      setLastPosition(randomPos);
-      setTargetIdCounter(prev => prev + 1);
-      setTargets([{ id: targetIdCounter + 1, position: randomPos }]);
-    };
-    spawnTarget();
+    const randomPos = getRandomPosition();
+    setLastPosition(randomPos);
+    setTargets([{ id: 1, position: randomPos }]);
   }, []);
 
   useEffect(() => {
@@ -156,12 +157,33 @@ export const GameScene = ({ onHit, onMiss, gameMode, onGameEnd, setTime }) => {
     }
   }, [config.timeLimit, onGameEnd]);
 
+  const handleTimeUpdate = useCallback(() => {
+    const gameTime = (Date.now() - gameStartTime.current) / 1000;
+    setTime(gameTime);
+  }, [setTime]);
+
+  const spawnNewTarget = useCallback(() => {
+    setLastPosition(prevLast => {
+      const randomPos = getRandomPosition(prevLast);
+      setTargets((prevTargets) => {
+        const newId = prevTargets.length > 0 ? Math.max(...prevTargets.map(t => t.id)) + 1 : 1;
+        return [{ id: newId, position: randomPos }];
+      });
+      return randomPos;
+    });
+  }, []);
+
   const handleHit = useCallback((targetId) => {
-    setHit(true);
-    setTimeout(() => setHit(false), 300);
+    if (!hitAnimationRef.current) {
+      hitAnimationRef.current = true;
+      setHit(true);
+      setTimeout(() => {
+        setHit(false);
+        hitAnimationRef.current = false;
+      }, 300);
+    }
     
     setKillFeedTrigger(prev => prev + 1);
-    
     onHit();
     
     setTargetsHitCount(prev => {
@@ -169,18 +191,13 @@ export const GameScene = ({ onHit, onMiss, gameMode, onGameEnd, setTime }) => {
       if (config.targetCount && newCount >= config.targetCount) {
         setTimeout(() => onGameEnd(), 500);
       } else {
-        setTimeout(() => {
-          const randomPos = getRandomPosition(lastPosition);
-          setLastPosition(randomPos);
-          setTargetIdCounter(c => c + 1);
-          setTargets([{ id: targetIdCounter + 1, position: randomPos }]);
-        }, 300);
+        spawnNewTarget();
       }
       return newCount;
     });
     
     setTargets(prev => prev.filter(t => t.id !== targetId));
-  }, [onHit, config.targetCount, onGameEnd, targetIdCounter, lastPosition]);
+  }, [onHit, config.targetCount, onGameEnd, spawnNewTarget]);
 
   return (
     <>
@@ -191,14 +208,22 @@ export const GameScene = ({ onHit, onMiss, gameMode, onGameEnd, setTime }) => {
           antialias: false,
           alpha: false,
           powerPreference: 'high-performance',
+          stencil: false,
+          version: 2,
         }}
-        dpr={window.devicePixelRatio}
+        dpr={1.0}
       >
-        <SceneContent targets={targets} onHit={handleHit} gameMode={gameMode} />
+        <SceneContent 
+          targets={targets} 
+          onHit={handleHit} 
+          onMiss={onMiss}
+          gameMode={gameMode}
+          onTimeUpdate={handleTimeUpdate}
+        />
       </Canvas>
       <FPSCounter />
       <Crosshair hit={hit} />
-      <Weapon onShoot={onMiss} />
+      <Weapon onExit={onExit} />
       <KillFeed trigger={killFeedTrigger} />
     </>
   );

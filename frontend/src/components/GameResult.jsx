@@ -10,6 +10,7 @@ export const GameResult = () => {
   useEffect(() => {
     const saveScore = async () => {
       if (!user) return;
+      if (gameMode.startsWith('endless')) return;
       try {
         await scoreService.submitScore({
           game_mode: gameMode,

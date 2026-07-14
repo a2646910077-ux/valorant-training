@@ -34,6 +34,8 @@ export const GameHUD = ({ onEndGame }) => {
       case 'fixed': return '固定目标挑战';
       case 'timed': return '计时挑战';
       case 'moving': return '移动靶模式';
+      case 'endless-fixed': return '静态靶无尽模式';
+      case 'endless-moving': return '移动靶无尽模式';
       default: return '训练模式';
     }
   };
@@ -70,8 +72,12 @@ export const GameHUD = ({ onEndGame }) => {
       </div>
 
       <div className="absolute bottom-4 left-1/2 transform -translate-x-1/2 text-center">
-        <p className="text-gray-400 text-sm">点击鼠标或按空格键射击</p>
-        <p className="text-gray-500 text-xs">按 ESC 退出游戏</p>
+        <p className="text-gray-400 text-sm">点击鼠标射击</p>
+        {gameMode.startsWith('endless') ? (
+          <p className="text-gray-500 text-xs">按空格键结算 | 按 ESC 显示鼠标 | 此模式不记录成绩</p>
+        ) : (
+          <p className="text-gray-500 text-xs">按空格键退出游戏 | 按 ESC 显示鼠标</p>
+        )}
       </div>
     </div>
   );

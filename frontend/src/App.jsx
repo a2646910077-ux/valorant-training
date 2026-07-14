@@ -5,6 +5,8 @@ import { GameScene } from './game/GameScene';
 import { GameHUD } from './components/GameHUD';
 import { GameResult } from './components/GameResult';
 import { Leaderboard } from './components/Leaderboard';
+import { Settings } from './components/Settings';
+import { SkinSelector } from './components/SkinSelector';
 import { AudioManager } from './game/AudioManager';
 
 const GameContent = () => {
@@ -33,6 +35,21 @@ const GameContent = () => {
     endGame();
   }, [endGame]);
 
+  const handleExit = useCallback(() => {
+    const canvas = document.querySelector('canvas');
+    if (canvas) {
+      canvas.requestPointerLock = canvas.requestPointerLock || canvas.webkitRequestPointerLock;
+      document.exitPointerLock = document.exitPointerLock || document.webkitExitPointerLock;
+      document.exitPointerLock();
+    }
+    if (gameMode.startsWith('endless')) {
+      endGame();
+    } else {
+      resetGame();
+      setGameState('menu');
+    }
+  }, [resetGame, setGameState, endGame, gameMode]);
+
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.code === 'Escape') {
@@ -51,29 +68,27 @@ const GameContent = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [gameState]);
 
-  if (gameState === 'menu') {
-    return (
-      <>
-        <MainMenu />
-        <AudioManager gameState={gameState} />
-      </>
-    );
-  }
-
-  if (gameState === 'leaderboard') {
-    return <Leaderboard onBack={() => setGameState('menu')} />;
-  }
-
-  if (gameState === 'result') {
-    return <GameResult />;
-  }
-
   return (
-    <div className="relative w-screen h-screen overflow-hidden">
-      <GameScene onHit={handleHit} onMiss={handleMiss} gameMode={gameMode} onGameEnd={handleGameEnd} setTime={setTime} />
-      <GameHUD />
+    <>
       <AudioManager gameState={gameState} />
-    </div>
+      
+      {gameState === 'menu' && <MainMenu />}
+      
+      {gameState === 'leaderboard' && <Leaderboard onBack={() => setGameState('menu')} />}
+      
+      {gameState === 'settings' && <Settings />}
+      
+      {gameState === 'skins' && <SkinSelector />}
+      
+      {gameState === 'result' && <GameResult />}
+      
+      {gameState === 'playing' && (
+        <div className="fixed inset-0 w-full h-full overflow-hidden bg-valorant-dark z-50">
+          <GameScene onHit={handleHit} onMiss={handleMiss} gameMode={gameMode} onGameEnd={handleGameEnd} setTime={setTime} onExit={handleExit} />
+          <GameHUD />
+        </div>
+      )}
+    </>
   );
 };
 

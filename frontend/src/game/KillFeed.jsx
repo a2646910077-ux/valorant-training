@@ -1,17 +1,14 @@
-﻿import { useRef, useEffect, useState, useCallback } from 'react';
-
-const KILL_VIDEOS = [
-  '/assets/kill-1.mp4',
-  '/assets/kill-2.mp4',
-  '/assets/kill-3.mp4',
-  '/assets/kill-4.mp4',
-  '/assets/kill-5.mp4',
-];
+import { useRef, useEffect, useState, useCallback } from 'react';
+import { useGame, SKINS } from '../context/GameContext';
 
 export const KillFeed = ({ trigger }) => {
   const videoRefs = useRef([]);
   const killCountRef = useRef(0);
   const [currentVideo, setCurrentVideo] = useState(null);
+  const { settings } = useGame();
+  
+  const currentSkin = SKINS[settings.currentSkin] || SKINS.lotus;
+  const KILL_VIDEOS = currentSkin.killVideos;
 
   const playVideo = useCallback(() => {
     const videoIndex = killCountRef.current % KILL_VIDEOS.length;
@@ -35,7 +32,7 @@ export const KillFeed = ({ trigger }) => {
     }
     
     killCountRef.current += 1;
-  }, []);
+  }, [KILL_VIDEOS]);
 
   useEffect(() => {
     if (trigger > 0) {
@@ -74,7 +71,7 @@ export const KillFeed = ({ trigger }) => {
     >
       {KILL_VIDEOS.map((src, index) => (
         <video
-          key={index}
+          key={`${settings.currentSkin}-${index}`}
           ref={(el) => { videoRefs.current[index] = el; }}
           src={src}
           onEnded={() => handleEnded(index)}

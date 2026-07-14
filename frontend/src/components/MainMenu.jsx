@@ -1,12 +1,17 @@
-import { useState } from 'react';
-import { User, Lock, Eye, EyeOff, Trophy, Play, LogIn, UserPlus } from 'lucide-react';
+import { useState, useRef } from 'react';
+import { User, Lock, Eye, EyeOff, Trophy, Play, LogIn, UserPlus, Settings, X, Palette } from 'lucide-react';
 import { useGame } from '../context/GameContext';
 
 export const MainMenu = () => {
   const { user, login, register, logout, isLoading, startGame, setGameState } = useGame();
   const [showLogin, setShowLogin] = useState(false);
   const [showRegister, setShowRegister] = useState(false);
+  const [showGameModes, setShowGameModes] = useState(false);
+  const [showEndlessModes, setShowEndlessModes] = useState(false);
   const [loginForm, setLoginForm] = useState({ username: '', password: '' });
+  const [videoLoaded, setVideoLoaded] = useState(false);
+  const [videoError, setVideoError] = useState(false);
+  const videoRef = useRef(null);
   const [registerForm, setRegisterForm] = useState({ username: '', email: '', password: '' });
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
@@ -42,8 +47,28 @@ export const MainMenu = () => {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-valorant-dark relative overflow-hidden">
-      <div className="absolute inset-0 bg-gradient-to-br from-valorant-dark via-gray-900 to-valorant-dark" />
-      <div className="absolute inset-0 opacity-10">
+      {!videoError && (
+        <video
+          ref={videoRef}
+          autoPlay
+          muted
+          loop
+          playsInline
+          preload="auto"
+          className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-1000 ${videoLoaded ? 'opacity-100' : 'opacity-0'}`}
+          style={{ zIndex: 0, filter: 'brightness(1.0)' }}
+          onLoadedData={() => setVideoLoaded(true)}
+          onError={() => {
+            setVideoError(true);
+            setVideoLoaded(false);
+          }}
+          onCanPlayThrough={() => setVideoLoaded(true)}
+        >
+          <source src="/assets/start-animation.mp4" type="video/mp4" />
+        </video>
+      )}
+      <div className={`absolute inset-0 bg-gradient-to-br from-valorant-dark/40 via-gray-900/40 to-valorant-dark/50 ${videoLoaded ? '' : 'bg-valorant-dark via-gray-900 to-valorant-dark'}`} style={{ zIndex: 1 }} />
+      <div className="absolute inset-0 opacity-10" style={{ zIndex: 1 }}>
         <div className="absolute top-0 left-0 w-full h-full" style={{
           backgroundImage: 'radial-gradient(circle at 20% 80%, #FF4655 0%, transparent 50%)'
         }} />
@@ -190,27 +215,11 @@ export const MainMenu = () => {
             <div className="text-gray-400 mb-4">欢迎, <span className="text-valorant-red font-bold">{user.username}</span></div>
             
             <button
-              onClick={() => handleStartGame('fixed')}
+              onClick={() => setShowGameModes(true)}
               className="btn-primary flex items-center justify-center gap-2 mx-auto w-64"
             >
               <Play size={20} />
-              固定目标挑战
-            </button>
-            
-            <button
-              onClick={() => handleStartGame('timed')}
-              className="btn-primary flex items-center justify-center gap-2 mx-auto w-64"
-            >
-              <Play size={20} />
-              计时挑战模式
-            </button>
-
-            <button
-              onClick={() => handleStartGame('moving')}
-              className="btn-primary flex items-center justify-center gap-2 mx-auto w-64"
-            >
-              <Play size={20} />
-              移动靶模式
+              开始游戏
             </button>
 
             <button
@@ -222,11 +231,114 @@ export const MainMenu = () => {
             </button>
 
             <button
+              onClick={() => setGameState('settings')}
+              className="btn-primary flex items-center justify-center gap-2 mx-auto w-64"
+            >
+              <Settings size={20} />
+              游戏设置
+            </button>
+
+            <button
+              onClick={() => setGameState('skins')}
+              className="btn-primary flex items-center justify-center gap-2 mx-auto w-64"
+            >
+              <Palette size={20} />
+              更换皮肤
+            </button>
+
+            <button
               onClick={logout}
               className="text-gray-400 hover:text-valorant-accent mt-4"
             >
               退出登录
             </button>
+          </div>
+        )}
+
+        {showGameModes && (
+          <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50">
+            <div className="card w-96">
+              <div className="flex items-center justify-between mb-6">
+                <h3 className="text-xl font-bold text-valorant-red">选择游戏模式</h3>
+                <button
+                  onClick={() => setShowGameModes(false)}
+                  className="text-gray-400 hover:text-valorant-accent"
+                >
+                  <X size={24} />
+                </button>
+              </div>
+              <div className="space-y-4">
+                <div>
+                  <button
+                    onClick={() => { handleStartGame('fixed'); setShowGameModes(false); }}
+                    className="btn-primary w-full"
+                  >
+                    <Play size={20} className="inline mr-2" />
+                    固定目标挑战
+                  </button>
+                  <p className="text-gray-400 text-xs mt-1 text-center">用尽可能少的时间命中10次目标</p>
+                </div>
+                <div>
+                  <button
+                    onClick={() => { handleStartGame('timed'); setShowGameModes(false); }}
+                    className="btn-primary w-full"
+                  >
+                    <Play size={20} className="inline mr-2" />
+                    计时挑战模式
+                  </button>
+                  <p className="text-gray-400 text-xs mt-1 text-center">在30秒内尽可能多地命中目标</p>
+                </div>
+                <div>
+                  <button
+                    onClick={() => { handleStartGame('moving'); setShowGameModes(false); }}
+                    className="btn-primary w-full"
+                  >
+                    <Play size={20} className="inline mr-2" />
+                    移动靶模式
+                  </button>
+                  <p className="text-gray-400 text-xs mt-1 text-center">用尽可能少的时间命中10次目标</p>
+                </div>
+                <button
+                  onClick={() => { setShowGameModes(false); setShowEndlessModes(true); }}
+                  className="btn-primary w-full"
+                >
+                  <Play size={20} className="inline mr-2" />
+                  无尽模式
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {showEndlessModes && (
+          <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50">
+            <div className="card w-96">
+              <div className="flex items-center justify-between mb-6">
+                <h3 className="text-xl font-bold text-valorant-red">选择无尽模式类型</h3>
+                <button
+                  onClick={() => setShowEndlessModes(false)}
+                  className="text-gray-400 hover:text-valorant-accent"
+                >
+                  <X size={24} />
+                </button>
+              </div>
+              <div className="space-y-4">
+                <button
+                  onClick={() => { handleStartGame('endless-fixed'); setShowEndlessModes(false); }}
+                  className="btn-primary w-full"
+                >
+                  <Play size={20} className="inline mr-2" />
+                  静态靶无尽模式
+                </button>
+                <button
+                  onClick={() => { handleStartGame('endless-moving'); setShowEndlessModes(false); }}
+                  className="btn-primary w-full"
+                >
+                  <Play size={20} className="inline mr-2" />
+                  移动靶无尽模式
+                </button>
+              </div>
+            </div>
           </div>
         )}
       </div>
